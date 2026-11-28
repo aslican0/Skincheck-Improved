@@ -26,7 +26,7 @@ load_env_file()
 app = Flask(__name__, static_folder=".", static_url_path="")
 CORS(app)
 
-DB_PATH = 'database.db'
+DB_PATH = os.environ.get('SKINCHECK_DB_PATH', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'database.db'))
 
 # Configure Gemini (you can set GEMINI_API_KEY environment variable or .env file)
 # If not set, AI features will gracefully return clear informative messages
@@ -69,6 +69,8 @@ def init_db():
     ''')
     try:
         cols = [r[1] for r in c.execute('PRAGMA table_info(users)').fetchall()]
+        if 'revision' not in cols:
+            c.execute('ALTER TABLE users ADD COLUMN revision INTEGER NOT NULL DEFAULT 0')
         if 'streak' not in cols:
             c.execute('ALTER TABLE users ADD COLUMN streak INTEGER DEFAULT 0')
         if 'starSeries' not in cols:
@@ -366,7 +368,8 @@ def register():
             "routine": routine,
             "routineSettings": settings,
             "streak": streak,
-            "starSeries": star_series
+            "starSeries": star_series,
+            "revision": 0
         }
     }), 201
 
@@ -451,7 +454,8 @@ def login():
             "routine": routine,
             "routineSettings": settings,
             "streak": streak,
-            "starSeries": star_series
+            "starSeries": star_series,
+            "revision": user_dict.get("revision", 0)
         }
     })
 
@@ -500,6 +504,7 @@ def get_all_users():
             "routineSettings": settings,
             "streak": r['streak'] or 0,
             "starSeries": star_series,
+            "revision": r['revision'],
             "updatedAt": r['updatedAt']
         }
     return jsonify({"success": True, "users": result})
@@ -533,8 +538,21 @@ def save_user_inputs():
         weekly_schedule_str = json.dumps(routine.get('schedule', []), ensure_ascii=False)
 
         # 1. Save to SQLite database
-        conn = sqlite3.connect(DB_PATH)
+        conn = sqlite3.connect(DB_PATH, timeout=30)
         c = conn.cursor()
+        c.execute('BEGIN IMMEDIATE')
+        revision = 0
+        if email and email != 'misafir@skincheck.local':
+            current = c.execute('SELECT revision FROM users WHERE email = ?', (email,)).fetchone()
+            if current is None:
+                conn.rollback()
+                conn.close()
+                return jsonify({'success': False, 'code': 'user_not_found'}), 404
+            if data.get('baseRevision') != current[0]:
+                conn.rollback()
+                conn.close()
+                return jsonify({'success': False, 'code': 'revision_conflict', 'revision': current[0]}), 409
+            revision = current[0] + 1
         c.execute('''
             INSERT INTO user_inputs (
                 email, name, skin_type, skin_problems, concerns,
@@ -558,6 +576,7 @@ def save_user_inputs():
                     routineSettings=excluded.routineSettings,
                     streak=excluded.streak,
                     starSeries=excluded.starSeries,
+                    revision=users.revision + 1,
                     updatedAt=CURRENT_TIMESTAMP
             ''', (
                 email, name, email, password,
@@ -572,15 +591,26 @@ def save_user_inputs():
         conn.close()
 
         # 2. Save / update in Excel spreadsheet (kullanici_girisleri.xlsx)
-        excel_path = excel_manager.save_user_entry_to_excel(data)
+        excel_warning = False
+        try:
+            excel_path = excel_manager.save_user_entry_to_excel(data)
+        except Exception as exc:
+            # The database transaction succeeded. A locked export must not roll it back logically.
+            print('Excel export deferred:', exc)
+            excel_path = excel_manager.EXCEL_FILE_PATH
+            excel_warning = True
 
         return jsonify({
             "success": True,
+            "revision": revision,
+            "excelWarning": excel_warning,
             "message": "Kullanıcı bilgileri ve haftalık rutin başarıyla Excel tablosuna kaydedildi.",
             "excel_path": excel_path,
             "filename": "kullanici_girisleri.xlsx"
         })
     except Exception as e:
+        if 'conn' in locals():
+            conn.close()
         print("Save User Inputs Error:", str(e))
         return jsonify({"success": False, "error": str(e)}), 500
 
@@ -637,7 +667,8 @@ def get_user_data():
                 "routine": json.loads(user_dict['routine'] or '{}'),
                 "routineSettings": json.loads(user_dict['routineSettings'] or '{}'),
                 "streak": user_dict.get('streak', 0) or 0,
-                "starSeries": json.loads(user_dict.get('starSeries') or '{}')
+                "starSeries": json.loads(user_dict.get('starSeries') or '{}'),
+                "revision": user_dict.get("revision", 0)
             }
         })
     except Exception as e:

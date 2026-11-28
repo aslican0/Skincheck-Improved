@@ -1,4 +1,6 @@
 import os
+import threading
+from functools import wraps
 import datetime
 import json
 import sqlite3
@@ -6,7 +8,14 @@ import openpyxl
 from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 from openpyxl.utils import get_column_letter
 
-EXCEL_FILE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'kullanici_girisleri.xlsx')
+EXCEL_FILE_PATH = os.environ.get('SKINCHECK_EXCEL_PATH', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'kullanici_girisleri.xlsx'))
+_EXCEL_LOCK = threading.RLock()
+def _serialized_excel(fn):
+    @wraps(fn)
+    def wrapped(*args, **kwargs):
+        with _EXCEL_LOCK:
+            return fn(*args, **kwargs)
+    return wrapped
 
 HEADER_FILL_ACCOUNTS = PatternFill(start_color="4834D4", end_color="4834D4", fill_type="solid") # Elegant royal purple
 HEADER_FILL_PRIMARY = PatternFill(start_color="D946A8", end_color="D946A8", fill_type="solid")
@@ -55,7 +64,9 @@ def auto_fit_columns(ws, max_widths=None):
         cap = max_widths.get(col_letter, 50)
         ws.column_dimensions[col_letter].width = min(max(max_len + 4, 12), cap)
 
-def save_user_entry_to_excel(data, filepath=EXCEL_FILE_PATH):
+@_serialized_excel
+def save_user_entry_to_excel(data, filepath=None):
+    filepath = filepath or EXCEL_FILE_PATH
     """
     Saves and updates user information across sheets in kullanici_girisleri.xlsx:
     - Sheet 0: 'Kullanıcı Bilgileri & Hesaplar' (User accounts, credentials, streak, star series)
@@ -496,7 +507,9 @@ def save_user_entry_to_excel(data, filepath=EXCEL_FILE_PATH):
     wb.save(filepath)
     return filepath
 
-def get_all_users_from_excel(filepath=EXCEL_FILE_PATH):
+@_serialized_excel
+def get_all_users_from_excel(filepath=None):
+    filepath = filepath or EXCEL_FILE_PATH
     """
     Reads all registered user accounts and their latest info from Excel file.
     Returns dict keyed by lowercased email:
@@ -582,7 +595,9 @@ def get_all_users_from_excel(filepath=EXCEL_FILE_PATH):
 
     return users
 
-def sync_excel_and_db(db_path, filepath=EXCEL_FILE_PATH):
+@_serialized_excel
+def sync_excel_and_db(db_path, filepath=None):
+    filepath = filepath or EXCEL_FILE_PATH
     """
     Ensures complete bidirectional synchronization between database.db and kullanici_girisleri.xlsx:
     - Users in DB are updated/added to Excel

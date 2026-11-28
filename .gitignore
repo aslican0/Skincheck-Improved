@@ -21,6 +21,8 @@ yarn-error.log*
 # Gerçek kullanıcı veritabanı ve kullanıcı Excel dosyaları
 database.db
 *.db
+*.db-wal
+*.db-shm
 kullanici_girisleri.xlsx
 kullanici_girisleri_*.xlsx
 temp.json
@@ -34,10 +36,16 @@ check_project.py
 check_fetches.py
 test_*.py
 test_*.js
+!test_comprehensive_e2e.py
+!test_routine.js
+!tests/
+!tests/**
 
 # İç içe geçmiş eski yedek/kopya klasörleri
 FinalProject/
 mobile_app/
+android/
+ios/
 
 # İşletim sistemi dosyaları
 .DS_Store

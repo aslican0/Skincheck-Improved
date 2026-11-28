@@ -1,5 +1,7 @@
 # SKINCHECK — Skincare & Cosmetic Ingredient Analyzer
 
+Güncel yerel sürümün başlatılması ve düzeltme notları: [FIXES.md](FIXES.md).
+
 SKINCHECK, kozmetik ve cilt bakım ürünlerinin içerik listelerini (INCI) analiz eden, komedojenik risk, alerjen ve tahriş edici maddeleri tespit eden, 10 dilde çok dilli destek sunan ve kişiselleştirilmiş 7 günlük cilt bakım rutini oluşturan kapsamlı bir web platformudur.
 
 ---
@@ -10,8 +12,8 @@ Uygulamanın herhangi bir ek kuruluma ihtiyaç duymadan temiz bir bilgisayarda �
 
 ### 1. Depoyu Klonlayın
 ```bash
-git clone https://github.com/hasli/SkinCheck.git
-cd SkinCheck
+git clone https://github.com/aslican0/Skincheck-Improved.git
+cd Skincheck-Improved
 ```
 
 ### 2. Sanal Ortam (Virtualenv) Oluşturun (Önerilir)
